@@ -631,6 +631,9 @@ let seleccionados = {};
 
 let editandoPrecio = null;
 
+// En celular/tablet el precio queda siempre editable (si estuviera bloqueado, no aparece el teclado)
+const ES_TACTIL = window.matchMedia('(pointer: coarse)').matches;
+
 
 function mostrarLista(lista) {
   let cont = document.getElementById("lista");
@@ -746,9 +749,8 @@ div.innerHTML = `
   value="${p.precioFinal}"
   onchange="updatePrecioFinal('${p.codigo}', this.value)"
   ondblclick="habilitarPrecio(this)"
-  onclick="if (this.readOnly && window.matchMedia('(pointer: coarse)').matches) habilitarPrecio(this)"
   onblur="bloquearPrecio(this)"
-  readonly
+  ${ES_TACTIL ? 'onfocus="this.select()"' : 'readonly'}
 ></label>
 
   <label class="campo"><span class="lbl-m">Cant</span><input type="number" value="${p.cantidad}" onchange="updateCant('${p.codigo}', this.value)"></label>
@@ -841,6 +843,8 @@ function habilitarPrecio(input) {
 }
 
 function bloquearPrecio(input) {
+
+  if (ES_TACTIL) return;
 
   input.setAttribute("readonly", true);
 
