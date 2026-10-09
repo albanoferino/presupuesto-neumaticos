@@ -229,17 +229,13 @@ background: linear-gradient(180deg, #ffffff 60%, #fff7f0 100%);
 
 
 
-background-color: #fff3e6;
-border-radius: 10px;
-padding: 6px 10px;
-
-}
 
 
 
 .presupuesto-item input {
   width: 100%;
-  padding: 8px;             /* ✅ un poco más aire */
+  box-sizing: border-box;  /* el tamaño incluye borde y relleno: evita que se pisen */
+  padding: 4px 6px;      /* compacto */
   border-radius: 12px;      /* ✅ más redondeado */
   border: 1px solid #ddd;   /* ✅ más suave */
   font-size: 13px;
@@ -247,6 +243,16 @@ padding: 6px 10px;
   box-shadow: inset 0 1px 2px rgba(0,0,0,0.05); /* ✅ leve profundidad */
   text-align: center;       /* ✅ queda más ordenado */
 
+}
+
+/* el precio unitario se ve como texto simple hasta hacer doble click */
+.presupuesto-item input.precio-unitario {
+  border: none;
+  background: transparent;
+  box-shadow: none;
+  border-radius: 0;
+  padding: 0;
+  text-align: right;
 }
 
 #listaClientes {
@@ -397,8 +403,6 @@ padding: 6px 10px;
 }
 
 
-}
-
   </style>
 </head>
 
@@ -484,6 +488,49 @@ padding: 6px 10px;
 
 <div id="listaClientes"></div>
 
+<div
+  id="equipoCompletoContainer"
+  style="
+    text-align:left;
+    margin:4px 0;
+    padding-left:10px;
+    font-size:12px;
+  "
+>
+<label style="cursor:pointer; margin-right:20px;">
+  <input
+    type="checkbox"
+    id="retira"
+  >
+  RETIRA
+</label>
+<span id="contenedorEquipoCompleto">
+
+  <label style="cursor:pointer;">
+    <input
+      type="checkbox"
+      id="equipoCompleto"
+    >
+    EQUIPO COMPLETO
+  </label>
+
+</span>
+
+</div>
+<div
+  class="bloque"
+  id="bloqueDireccion"
+  style="padding:4px 15px 10px 15px;"
+>
+
+ <input
+  id="direccionInput"
+  class="input-cliente"
+  placeholder="Dirección de entrega..."
+>
+
+</div>
+
 </div>
 
 <div class="bloque">
@@ -511,6 +558,11 @@ padding: 6px 10px;
 
 
 <div style="text-align:right; margin-top:10px;">
+
+<button class="boton" onclick="abrirConfirmacionPedido()">
+  GENERAR PEDIDO
+</button>
+
   <button class="boton" onclick="generarPreview()">         
     Descargar
   </button>
@@ -694,6 +746,7 @@ div.innerHTML = `
   value="${p.precioFinal}"
   onchange="updatePrecioFinal('${p.codigo}', this.value)"
   ondblclick="habilitarPrecio(this)"
+  onclick="if (this.readOnly && window.matchMedia('(pointer: coarse)').matches) habilitarPrecio(this)"
   onblur="bloquearPrecio(this)"
   readonly
 ></label>
@@ -800,12 +853,7 @@ function bloquearPrecio(input) {
 mostrarLista(productos);
 
 
-let clientes = [
-  { nombre: "Gomeria Pirulo", cuit: "20-12345678-9", codigo: "C001" },
-  { nombre: "Neumaticos Buenos Aires", cuit: "27-87654321-5", codigo: "C002" },
-  { nombre: "Servicios JYC", cuit: "23-11223344-6", codigo: "C003" },
-  { nombre: "Neumagol", cuit: "27-99887766-3", codigo: "C004" }
-];
+let clientes = [];
 
 
 function filtrarClientes() {
@@ -878,7 +926,7 @@ function aplicarDescuentoGlobal() {
     p.descuento = descuentoGlobal;
 
     p.precioFinal = Math.round(
-      p.precio * (1 - descuentoGlobal / 100)
+      calcularPrecioFormaPago(p.precio) * (1 - descuentoGlobal / 100)
     );
 
   });
@@ -918,6 +966,275 @@ function cambiarFormaPago() {
 }
 
 
+function abrirConfirmacionPedido() {
+
+  pedidoEnCurso = null;
+  refrescarNumeroPedido();
+
+  let texto = "";
+
+  texto += "CLIENTE\n";
+
+  texto += document.getElementById(
+    "clienteInput"
+  ).value;
+
+  texto += "\n\n";
+
+  texto += "ENTREGA\n";
+
+  if (
+    document.getElementById("retira").checked
+  ) {
+
+    texto += "RETIRA";
+
+  } else {
+
+    texto += document.getElementById(
+      "direccionInput"
+    ).value;
+
+  }
+
+  texto += "\n\n";
+
+  texto += "EQUIPO COMPLETO\n";
+
+  texto +=
+    document.getElementById("equipoCompleto").checked
+      ? "SI"
+      : "NO";
+
+  texto += "\n\n";
+
+  let fp = {
+    contado: "Contado",
+    30: "30 días",
+    60: "60 días",
+    75: "75 días",
+    90: "90 días"
+  };
+
+  texto += "FORMA DE PAGO\n";
+
+  texto += fp[formaPagoActual];
+
+  texto += "\n\n";
+
+  texto += "ARTICULOS\n\n";
+
+  Object.values(seleccionados).forEach(p => {
+
+    texto +=
+      `${p.codigo} | ${p.descripcion}\n`;
+
+texto +=
+  `Cant: ${p.cantidad} (${numeroALetras(p.cantidad)}) | Desc: ${Number(p.descuento).toFixed(2)}% | Precio: $${Math.round(p.precioFinal).toLocaleString('es-AR')}\n\n`;
+
+
+  });
+
+  document.getElementById(
+    "previewPedido"
+  ).textContent = texto;
+
+  document.getElementById(
+    "modalPedido"
+  ).style.display = "flex";
+
+}
+
+
+function numeroALetras(n) {
+
+  const numeros = {
+    1: "uno",
+    2: "dos",
+    3: "tres",
+    4: "cuatro",
+    5: "cinco",
+    6: "seis",
+    7: "siete",
+    8: "ocho",
+    9: "nueve",
+    10: "diez",
+    11: "once",
+    12: "doce"
+  };
+
+  return numeros[n] || n;
+
+}
+
+
+function cerrarConfirmacionPedido() {
+
+  document.getElementById(
+    "modalPedido"
+  ).style.display = "none";
+
+}
+
+
+// ===========================================================
+// NÚMERO DE PEDIDO
+// Se guarda en este navegador. "pv" es el prefijo (0001) y
+// "proximo" es el número que va a tener el próximo pedido.
+// ===========================================================
+const CLAVE_NUMERACION = "numeracionPedidos";
+
+// número ya asignado a la vista previa abierta (se completa al generar el PDF)
+let pedidoEnCurso = null;
+
+function leerNumeracion() {
+  let num = { pv: "0001", proximo: 1 };
+  try {
+    const guardado = JSON.parse(localStorage.getItem(CLAVE_NUMERACION));
+    if (guardado && /^\d{1,4}$/.test(String(guardado.pv)) &&
+        Number.isInteger(guardado.proximo) && guardado.proximo >= 0) {
+      num = { pv: String(guardado.pv).padStart(4, "0"), proximo: guardado.proximo };
+    }
+  } catch (e) {}
+  return num;
+}
+
+function guardarNumeracion(num) {
+  try {
+    localStorage.setItem(CLAVE_NUMERACION, JSON.stringify(num));
+    return true;
+  } catch (e) {
+    return false;
+  }
+}
+
+function formatoNumeroPedido(pv, nro) {
+  return pv + "-" + String(nro).padStart(6, "0");
+}
+
+function refrescarNumeroPedido() {
+  const etiqueta = document.getElementById("numeroPedidoVista");
+  const cambiar = document.getElementById("cambiarNumeroPedido");
+  if (!etiqueta) return;
+  const num = leerNumeracion();
+  etiqueta.textContent = pedidoEnCurso !== null
+    ? pedidoEnCurso
+    : formatoNumeroPedido(num.pv, num.proximo);
+  // una vez generado el PDF ya no se puede cambiar el número de ese pedido
+  if (cambiar) cambiar.style.display = pedidoEnCurso !== null ? "none" : "inline";
+}
+
+function cambiarNumeroPedido() {
+  const num = leerNumeracion();
+  const respuesta = prompt(
+    "Número que va a tener el próximo pedido.\nFormato: 0001-000025",
+    formatoNumeroPedido(num.pv, num.proximo)
+  );
+  if (respuesta === null) return;
+
+  const partes = respuesta.trim().match(/^(\d{1,4})\s*-\s*(\d{1,6})$/);
+  if (!partes) {
+    alert("❌ Formato no válido. Ejemplo: 0001-000025");
+    return;
+  }
+
+  const guardado = guardarNumeracion({
+    pv: partes[1].padStart(4, "0"),
+    proximo: parseInt(partes[2], 10)
+  });
+  if (!guardado) alert("⚠ No se pudo guardar el número en este navegador.");
+
+  refrescarNumeroPedido();
+}
+
+function generarPedidoPDF() {
+
+  // ✅ Datos: son exactamente los de la vista previa del pedido + las observaciones
+  const retira = document.getElementById("retira").checked;
+
+  const nombresPago = {
+    contado: "Contado",
+    30: "30 días",
+    60: "60 días",
+    75: "75 días",
+    90: "90 días"
+  };
+
+  // ✅ Total = suma de (precio unitario × cantidad) de cada artículo
+  let totalPedido = 0;
+  Object.values(seleccionados).forEach(p => {
+    totalPedido += Math.round(Math.round(p.precioFinal) * p.cantidad);
+  });
+
+  const datos = {
+    cliente: document.getElementById("clienteInput").value.trim(),
+    entrega: retira ? "RETIRA" : document.getElementById("direccionInput").value.trim(),
+    equipoCompleto: document.getElementById("equipoCompleto").checked ? "SI" : "NO",
+    formaPago: nombresPago[formaPagoActual],
+    articulos: Object.values(seleccionados).map(p => ({
+      codigo: p.codigo,
+      descripcion: p.descripcion,
+      cantidad: String(p.cantidad),
+      descuento: Number(p.descuento).toFixed(2) + "%",
+      precio: "$" + Math.round(p.precioFinal).toLocaleString('es-AR'),
+      subtotal: "$" + Math.round(Math.round(p.precioFinal) * p.cantidad).toLocaleString('es-AR')
+    })),
+    total: "$" + Math.round(totalPedido).toLocaleString('es-AR'),
+    observaciones: document.getElementById("observacionesPedido").value.trim()
+  };
+
+  // ✅ Número de pedido: se asigna al generar el PDF. Si se vuelve a
+  // generar desde la misma vista previa, conserva el mismo número.
+  let numero = pedidoEnCurso;
+  let numeracion = null;
+  if (numero === null) {
+    numeracion = leerNumeracion();
+    numero = formatoNumeroPedido(numeracion.pv, numeracion.proximo);
+  }
+  datos.numero = numero;
+
+  // ✅ Nombre del archivo: "Pedido 0001-000001 - Cliente.pdf"
+  let nombre = "Pedido " + numero;
+  let clienteLimpio = datos.cliente
+    .replace(/[\\\/:*?"<>|]/g, "")
+    .replace(/\s+/g, " ")
+    .trim()
+    .slice(0, 80);
+  if (clienteLimpio !== "") nombre += " - " + clienteLimpio;
+
+  // ✅ Armar y descargar el PDF
+  let bytes;
+  try {
+    bytes = PedidoPDF.crear(datos, nombre);
+  } catch (error) {
+    console.error(error);
+    alert("❌ No se pudo generar el PDF");
+    return;
+  }
+
+  // ✅ Recién ahora se "gasta" el número y se guarda el siguiente
+  if (numeracion !== null) {
+    pedidoEnCurso = numero;
+    numeracion.proximo++;
+    if (!guardarNumeracion(numeracion)) {
+      alert("⚠ No se pudo guardar el número de pedido en este navegador.\nEl PDF se generó igual, pero el próximo número podría repetirse.");
+    }
+    refrescarNumeroPedido();
+  }
+
+  let blob = new Blob([bytes], { type: "application/pdf" });
+  let url = URL.createObjectURL(blob);
+
+  let link = document.createElement("a");
+  link.href = url;
+  link.download = nombre + ".pdf";
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+
+  setTimeout(() => URL.revokeObjectURL(url), 2000);
+}
+
 function copiarProducto(p) {
 
   let precioConDesc = Math.round(
@@ -930,15 +1247,6 @@ function copiarProducto(p) {
   navigator.clipboard.writeText(texto);
 
   console.log("Copiado:", texto);
-
-}
-
-function generarImagen() {
-
-  let cont = document.getElementById("exportar");
-
-  cont.innerHTML = "<div>OK</div>";
-
 
 }
 
@@ -1113,8 +1421,7 @@ texto += "$" + precioFinal.toLocaleString('es-AR');
 
 // ✅ si cantidad es mayor a 1 → mostrar todo
 if (p.cantidad > 1) {
-
-
+  texto += "  x" + p.cantidad + "  $" + subtotal.toLocaleString('es-AR');
 }
 
 texto += "\n";
@@ -1154,9 +1461,426 @@ window.addEventListener("keydown", function (e) {
   }
 });
 
+document.getElementById("retira").onchange = () => {
+
+  const retira = document.getElementById("retira").checked;
+
+  if (retira) {
+    document.getElementById("equipoCompleto").checked = false;
+    document.getElementById("contenedorEquipoCompleto").style.display = "none";
+    document.getElementById("direccionInput").value = "";
+    document.getElementById("bloqueDireccion").style.display = "none";
+  } else {
+    document.getElementById("contenedorEquipoCompleto").style.display = "inline";
+    document.getElementById("bloqueDireccion").style.display = "block";
+  }
+
+};
+
+
 </script>
 
 
+
+<script>
+/* ===========================================================
+   GENERADOR DE PDF DEL PEDIDO (sin librerías externas)
+   Arma el archivo PDF directamente: el texto es texto real
+   (se puede seleccionar y copiar), con marcos y colores.
+   No necesita internet para funcionar.
+   =========================================================== */
+const PedidoPDF = (function () {
+
+  // ---- medidas (todo se calcula en puntos; 1 mm = 2,83 pt) ----
+  const MM = 72 / 25.4;
+  const PAG_W = 210 * MM;                 // hoja A4
+  const PAG_H = 297 * MM;
+  const MARGEN = 15 * MM;                 // margen interno del contenido
+  const CONT_W = PAG_W - 2 * MARGEN;      // ancho útil (180 mm)
+  const TOPE_Y = 15 * MM;                 // donde empieza el contenido en cada hoja
+  const BASE_Y = PAG_H - 18 * MM;         // hasta donde llega el contenido
+
+  // ---- colores (rojo, verde, azul de 0 a 1) ----
+  const NARANJA = [1, 0.478, 0];                  // el mismo naranja de la página
+  const NARANJA_OSCURO = [0.72, 0.31, 0];         // para títulos y etiquetas (se leen mejor)
+  const NARANJA_SUAVE = [1, 0.953, 0.902];
+  const FILA_ALT = [1, 0.98, 0.961];
+  const BORDE = [0.941, 0.788, 0.659];
+  const TEXTO = [0.157, 0.157, 0.157];
+  const GRIS = [0.5, 0.5, 0.5];
+  const GRIS_OSC = [0.35, 0.35, 0.35];
+  const BLANCO = [1, 1, 1];
+
+  // texto chico que aparece debajo del total
+  const LEYENDA_TOTAL = "Precio final con IVA incluido. No incluye IIBB ni otros impuestos.";
+
+  // ---- ancho de cada letra de Helvetica (caracteres 32 a 255) ----
+  // sirve para saber cuándo hay que pasar a la línea siguiente
+  const W_REG = [278, 278, 355, 556, 556, 889, 667, 191, 333, 333, 389, 584, 278, 333, 278, 278, 556, 556, 556, 556, 556, 556, 556, 556, 556, 556, 278, 278, 584, 584, 584, 556, 1015, 667, 667, 722, 722, 667, 611, 778, 722, 278, 500, 667, 556, 833, 722, 778, 667, 778, 722, 667, 611, 722, 667, 944, 667, 667, 611, 278, 278, 278, 469, 556, 333, 556, 556, 500, 556, 556, 278, 556, 556, 222, 222, 500, 222, 833, 556, 556, 556, 556, 333, 500, 278, 556, 500, 722, 500, 500, 500, 334, 260, 334, 584, 350, 556, 350, 222, 556, 333, 1000, 556, 556, 333, 1000, 667, 333, 1000, 350, 611, 350, 350, 222, 222, 333, 333, 350, 556, 1000, 333, 1000, 500, 333, 944, 350, 500, 667, 278, 333, 556, 556, 556, 556, 260, 556, 333, 737, 370, 556, 584, 333, 737, 333, 400, 584, 333, 333, 333, 556, 537, 278, 333, 333, 365, 556, 834, 834, 834, 611, 667, 667, 667, 667, 667, 667, 1000, 722, 667, 667, 667, 667, 278, 278, 278, 278, 722, 722, 778, 778, 778, 778, 778, 584, 778, 722, 722, 722, 722, 667, 667, 611, 556, 556, 556, 556, 556, 556, 889, 500, 556, 556, 556, 556, 278, 278, 278, 278, 556, 556, 556, 556, 556, 556, 556, 584, 611, 556, 556, 556, 556, 500, 556, 500];
+  const W_BOLD = [278, 333, 474, 556, 556, 889, 722, 238, 333, 333, 389, 584, 278, 333, 278, 278, 556, 556, 556, 556, 556, 556, 556, 556, 556, 556, 333, 333, 584, 584, 584, 611, 975, 722, 722, 722, 722, 667, 611, 778, 722, 278, 556, 722, 611, 833, 722, 778, 667, 778, 722, 667, 611, 722, 667, 944, 667, 667, 611, 333, 278, 333, 584, 556, 333, 556, 611, 556, 611, 556, 333, 611, 611, 278, 278, 556, 278, 889, 611, 611, 611, 611, 389, 556, 333, 611, 556, 778, 556, 556, 500, 389, 280, 389, 584, 350, 556, 350, 278, 556, 500, 1000, 556, 556, 333, 1000, 667, 333, 1000, 350, 611, 350, 350, 278, 278, 500, 500, 350, 556, 1000, 333, 1000, 556, 333, 944, 350, 500, 667, 278, 333, 556, 556, 556, 556, 280, 556, 333, 737, 370, 556, 584, 333, 737, 333, 400, 584, 333, 333, 333, 611, 556, 278, 333, 333, 365, 556, 834, 834, 834, 611, 722, 722, 722, 722, 722, 722, 1000, 722, 667, 667, 667, 667, 278, 278, 278, 278, 722, 722, 778, 778, 778, 778, 778, 584, 778, 722, 722, 722, 722, 667, 667, 611, 556, 556, 556, 556, 556, 556, 889, 556, 556, 556, 556, 556, 278, 278, 278, 278, 611, 611, 611, 611, 611, 611, 611, 584, 611, 611, 611, 611, 611, 556, 611, 556];
+
+  // caracteres especiales que el PDF entiende (comillas, guiones largos, €, etc.)
+  const ESPECIALES = {
+    0x20AC: 0x80, 0x201A: 0x82, 0x0192: 0x83, 0x201E: 0x84, 0x2026: 0x85,
+    0x2020: 0x86, 0x2021: 0x87, 0x02C6: 0x88, 0x2030: 0x89, 0x0160: 0x8A,
+    0x2039: 0x8B, 0x0152: 0x8C, 0x017D: 0x8E, 0x2018: 0x91, 0x2019: 0x92,
+    0x201C: 0x93, 0x201D: 0x94, 0x2022: 0x95, 0x2013: 0x96, 0x2014: 0x97,
+    0x02DC: 0x98, 0x2122: 0x99, 0x0161: 0x9A, 0x203A: 0x9B, 0x0153: 0x9C,
+    0x017E: 0x9E, 0x0178: 0x9F
+  };
+
+  // pasa un texto a los caracteres que usa el PDF (tildes y ñ incluidas)
+  function aBytes(texto) {
+    let s = "";
+    for (const ch of Array.from(String(texto))) {
+      let c = ch.codePointAt(0);
+      if (c < 32) {
+        c = 32;
+      } else if ((c > 126 && c < 160) || c > 255) {
+        if (ESPECIALES[c]) {
+          c = ESPECIALES[c];
+        } else {
+          const base = ch.normalize("NFD").charCodeAt(0);   // ś → s
+          c = (base >= 32 && base < 127) ? base : 63;        // si no existe: "?"
+        }
+      }
+      s += String.fromCharCode(c);
+    }
+    return s;
+  }
+
+  function ancho(bytes, tam, negrita) {
+    const tabla = negrita ? W_BOLD : W_REG;
+    let w = 0;
+    for (let i = 0; i < bytes.length; i++) {
+      const c = bytes.charCodeAt(i);
+      w += (c >= 32 ? tabla[c - 32] : 0) || 0;
+    }
+    return w * tam / 1000;
+  }
+
+  // parte un texto en líneas que entren en el ancho indicado
+  function cortar(texto, maxW, tam, negrita) {
+    const lineas = [];
+    String(texto).replace(/\r/g, "").split("\n").forEach(parrafo => {
+      let actual = "";
+      aBytes(parrafo).split(" ").forEach(pal => {
+        if (pal === "") return;
+        // palabra más ancha que la columna: se parte por letras
+        while (ancho(pal, tam, negrita) > maxW) {
+          let corte = 1;
+          while (corte < pal.length && ancho(pal.slice(0, corte + 1), tam, negrita) <= maxW) corte++;
+          if (actual !== "") { lineas.push(actual); actual = ""; }
+          lineas.push(pal.slice(0, corte));
+          pal = pal.slice(corte);
+        }
+        const prueba = actual === "" ? pal : actual + " " + pal;
+        if (ancho(prueba, tam, negrita) <= maxW) {
+          actual = prueba;
+        } else {
+          lineas.push(actual);
+          actual = pal;
+        }
+      });
+      lineas.push(actual);
+    });
+    return lineas;
+  }
+
+  const f = n => n.toFixed(2);
+  const col = (c, trazo) => c.map(v => v.toFixed(3)).join(" ") + (trazo ? " RG" : " rg");
+  const esc = b => b.replace(/[\\()]/g, m => "\\" + m);
+
+  // ===========================================================
+  // Arma el PDF. Recibe los datos del pedido y devuelve los bytes del archivo.
+  // ===========================================================
+  function crear(datos, tituloDoc) {
+
+    const paginas = [];     // cada hoja es una lista de instrucciones de dibujo
+    let ops = null;
+    let y = 0;              // posición vertical actual (medida desde arriba)
+
+    function nuevaPagina() {
+      ops = [];
+      paginas.push(ops);
+      y = TOPE_Y;
+    }
+
+    // ---- piezas básicas de dibujo (y se mide desde arriba; el PDF mide desde abajo) ----
+    function rect(x, yTop, w, h, relleno, borde, grosor) {
+      const o = ["q"];
+      if (relleno) o.push(col(relleno, false));
+      if (borde) { o.push(col(borde, true)); o.push(f(grosor || 0.5) + " w"); }
+      o.push(`${f(x)} ${f(PAG_H - yTop - h)} ${f(w)} ${f(h)} re`);
+      o.push(relleno && borde ? "B" : (relleno ? "f" : "S"));
+      o.push("Q");
+      ops.push(o.join("\n"));
+    }
+
+    function rectRedondo(x, yTop, w, h, r, relleno, borde, grosor) {
+      const k = 0.5523 * r;
+      const X0 = x, X1 = x + w, Y0 = PAG_H - yTop - h, Y1 = PAG_H - yTop;
+      const o = ["q"];
+      if (relleno) o.push(col(relleno, false));
+      if (borde) { o.push(col(borde, true)); o.push(f(grosor || 0.5) + " w"); }
+      o.push(`${f(X0 + r)} ${f(Y0)} m`);
+      o.push(`${f(X1 - r)} ${f(Y0)} l`);
+      o.push(`${f(X1 - r + k)} ${f(Y0)} ${f(X1)} ${f(Y0 + r - k)} ${f(X1)} ${f(Y0 + r)} c`);
+      o.push(`${f(X1)} ${f(Y1 - r)} l`);
+      o.push(`${f(X1)} ${f(Y1 - r + k)} ${f(X1 - r + k)} ${f(Y1)} ${f(X1 - r)} ${f(Y1)} c`);
+      o.push(`${f(X0 + r)} ${f(Y1)} l`);
+      o.push(`${f(X0 + r - k)} ${f(Y1)} ${f(X0)} ${f(Y1 - r + k)} ${f(X0)} ${f(Y1 - r)} c`);
+      o.push(`${f(X0)} ${f(Y0 + r)} l`);
+      o.push(`${f(X0)} ${f(Y0 + r - k)} ${f(X0 + r - k)} ${f(Y0)} ${f(X0 + r)} ${f(Y0)} c`);
+      o.push("h");
+      o.push(relleno && borde ? "B" : (relleno ? "f" : "S"));
+      o.push("Q");
+      ops.push(o.join("\n"));
+    }
+
+    function texto(bytes, x, yBase, tam, negrita, color) {
+      ops.push(`q ${col(color, false)} BT /${negrita ? "F2" : "F1"} ${f(tam)} Tf ${f(x)} ${f(PAG_H - yBase)} Td (${esc(bytes)}) Tj ET Q`);
+    }
+
+    // una celda con marco: relleno + borde + texto centrado en vertical
+    function celda(x, yTop, w, h, lineas, o) {
+      rect(x, yTop, w, h, o.relleno, o.borde || BORDE, 0.5);
+      const inter = o.tam * 1.3;
+      let yLinea = yTop + (h - lineas.length * inter) / 2;
+      lineas.forEach(l => {
+        const wl = ancho(l, o.tam, o.negrita);
+        let tx = x + o.pad;
+        if (o.alinear === "centro") tx = x + (w - wl) / 2;
+        else if (o.alinear === "der") tx = x + w - o.pad - wl;
+        texto(l, tx, yLinea + inter / 2 + 0.34 * o.tam, o.tam, o.negrita, o.color);
+        yLinea += inter;
+      });
+    }
+
+    function titulo(txt) {
+      texto(aBytes(txt), MARGEN, y + 4 * MM, 11, true, NARANJA_OSCURO);
+      rect(MARGEN, y + 5.4 * MM, CONT_W, 0.9, NARANJA, null);
+      y += 8.5 * MM;
+    }
+
+    // ---- estilos ----
+    const padV = 2.6 * MM, padH = 3 * MM;
+    const TAM = 10.5, INTER = TAM * 1.3;
+    const E_ETIQ = { relleno: NARANJA_SUAVE, tam: 8.5, negrita: true, color: NARANJA_OSCURO, alinear: "izq", pad: padH };
+    const E_VALOR = { relleno: BLANCO, tam: TAM, negrita: false, color: TEXTO, alinear: "izq", pad: padH };
+
+    // ===========================================================
+    // HOJA 1: encabezado
+    // ===========================================================
+    nuevaPagina();
+    rectRedondo(MARGEN, y, CONT_W, 14 * MM, 2 * MM, NARANJA, null);
+    const baseTitulo = y + (14 * MM + 18 * 0.72) / 2;
+    texto(aBytes("PEDIDO"), MARGEN + 6 * MM, baseTitulo, 18, true, BLANCO);
+    if (datos.numero) {
+      const numeroBytes = aBytes("Nº " + datos.numero);
+      texto(numeroBytes, MARGEN + CONT_W - 6 * MM - ancho(numeroBytes, 14, true), baseTitulo, 14, true, BLANCO);
+    }
+    y += 14 * MM + 6 * MM;
+
+    // ---- datos del pedido: Cliente / Entrega / Equipo completo / Forma de pago ----
+    const anchos = [40 * MM, 48 * MM, 36 * MM, 56 * MM];
+    function filaDatos(partes) {      // partes: [{x, w, lineas, etiqueta}]
+      const alto = Math.max(...partes.map(p => p.etiqueta ? 1 : p.lineas.length)) * INTER + 2 * padV;
+      partes.forEach(p => celda(p.x, y, p.w, alto, p.lineas, p.etiqueta ? E_ETIQ : E_VALOR));
+      y += alto;
+    }
+    const x0 = MARGEN, x1 = x0 + anchos[0], x2 = x1 + anchos[1], x3 = x2 + anchos[2];
+    const lbl = t => [aBytes(t)];
+    const anchoValor3 = anchos[1] + anchos[2] + anchos[3];
+
+    filaDatos([
+      { x: x0, w: anchos[0], lineas: lbl("CLIENTE"), etiqueta: true },
+      { x: x1, w: anchoValor3, lineas: cortar(datos.cliente || "-", anchoValor3 - 2 * padH, TAM, false) }
+    ]);
+    filaDatos([
+      { x: x0, w: anchos[0], lineas: lbl("ENTREGA"), etiqueta: true },
+      { x: x1, w: anchoValor3, lineas: cortar(datos.entrega || "-", anchoValor3 - 2 * padH, TAM, false) }
+    ]);
+    filaDatos([
+      { x: x0, w: anchos[0], lineas: lbl("EQUIPO COMPLETO"), etiqueta: true },
+      { x: x1, w: anchos[1], lineas: cortar(datos.equipoCompleto || "-", anchos[1] - 2 * padH, TAM, false) },
+      { x: x2, w: anchos[2], lineas: lbl("FORMA DE PAGO"), etiqueta: true },
+      { x: x3, w: anchos[3], lineas: cortar(datos.formaPago || "-", anchos[3] - 2 * padH, TAM, false) }
+    ]);
+
+    y += 8 * MM;
+
+    // ===========================================================
+    // ARTÍCULOS
+    // ===========================================================
+    // El código tiene que entrar siempre en un renglón: la columna se ajusta
+    // al código más largo del pedido (más un poco de margen).
+    const anchoMaximo = valores => Math.max(0, ...valores.map(v => ancho(aBytes(v), TAM, false)));
+    const wCodigo = Math.min(55 * MM, Math.max(28 * MM, anchoMaximo(datos.articulos.map(a => a.codigo)) + 2 * padH + 3 * MM));
+
+    // Columnas de números: se ajustan a lo que contienen (y al título).
+    // Los importes siempre entran: como mínimo hay lugar justo para $100.000.000.
+    const padNum = 2 * MM;
+    const anchoNum = (titulo, valores, minimo) => Math.max(
+      minimo,
+      anchoMaximo(valores) + 2 * padNum + 1 * MM,
+      ancho(aBytes(titulo), 9, true) + 2 * padNum + 1 * MM
+    );
+    const minImporte = ancho(aBytes("$100.000.000"), TAM, false) + 2 * padNum + 1 * MM;
+    const wCant = anchoNum("Cant.", datos.articulos.map(a => a.cantidad), 0);
+    const wDesc = anchoNum("Desc.", datos.articulos.map(a => a.descuento), 0);
+    const wPrecio = anchoNum("Precio unit.", datos.articulos.map(a => a.precio), minImporte);
+    const wSubtotal = anchoNum("Subtotal", datos.articulos.map(a => a.subtotal), minImporte);
+
+    const cols = [
+      { t: "Código", w: wCodigo, alinear: "izq", pad: padH },
+      { t: "Descripción", w: CONT_W - wCodigo - wCant - wDesc - wPrecio - wSubtotal, alinear: "izq", pad: padH },
+      { t: "Cant.", w: wCant, alinear: "centro", pad: padNum },
+      { t: "Desc.", w: wDesc, alinear: "centro", pad: padNum },
+      { t: "Precio unit.", w: wPrecio, alinear: "der", pad: padNum },
+      { t: "Subtotal", w: wSubtotal, alinear: "der", pad: padNum }
+    ];
+    const ALTO_ENC = 8 * MM;
+
+    function encabezadoTabla() {
+      let x = MARGEN;
+      cols.forEach(c => {
+        celda(x, y, c.w, ALTO_ENC, [aBytes(c.t)],
+          { relleno: NARANJA, borde: NARANJA, tam: 9, negrita: true, color: BLANCO, alinear: "centro", pad: c.pad });
+        x += c.w;
+      });
+      y += ALTO_ENC;
+    }
+
+    // calcula las líneas de cada fila de la tabla
+    const filas = datos.articulos.map(a => {
+      const valores = [a.codigo, a.descripcion, a.cantidad, a.descuento, a.precio, a.subtotal];
+      const lineas = valores.map((v, i) => cortar(v, cols[i].w - 2 * cols[i].pad, TAM, false));
+      const alto = Math.max(...lineas.map(l => l.length)) * INTER + 2 * padV;
+      return { lineas, alto };
+    });
+
+    // el título + encabezado + primera fila tienen que entrar juntos
+    const primera = filas.length ? filas[0].alto : 0;
+    if (y + 8.5 * MM + ALTO_ENC + primera > BASE_Y) nuevaPagina();
+    titulo("ARTÍCULOS");
+    encabezadoTabla();
+
+    // el total acompaña siempre a la última fila (no queda solo en otra hoja)
+    const ALTO_TOTAL = 11 * MM;
+    const RESERVA_TOTAL = 5 * MM + ALTO_TOTAL + 6 * MM;
+
+    filas.forEach((fila, n) => {
+      const reserva = (n === filas.length - 1) ? RESERVA_TOTAL : 0;
+      if (y + fila.alto + reserva > BASE_Y) {
+        nuevaPagina();
+        encabezadoTabla();       // el encabezado se repite en cada hoja
+      }
+      let x = MARGEN;
+      cols.forEach((c, i) => {
+        celda(x, y, c.w, fila.alto, fila.lineas[i],
+          { relleno: n % 2 ? FILA_ALT : BLANCO, tam: TAM, negrita: false, color: TEXTO, alinear: c.alinear, pad: c.pad });
+        x += c.w;
+      });
+      y += fila.alto;
+    });
+
+    // ===========================================================
+    // TOTAL (suma de precio unitario × cantidad) y leyenda
+    // ===========================================================
+    if (y + RESERVA_TOTAL > BASE_Y) nuevaPagina();
+    y += 5 * MM;
+    const anchoTotal = 90 * MM;
+    const xTotal = MARGEN + CONT_W - anchoTotal;
+    rectRedondo(xTotal, y, anchoTotal, ALTO_TOTAL, 2 * MM, NARANJA, null);
+    const baseTotal = y + (ALTO_TOTAL + 14 * 0.72) / 2;
+    texto(aBytes("TOTAL"), xTotal + 5 * MM, baseTotal, 11, true, BLANCO);
+    const textoTotal = aBytes(datos.total);
+    texto(textoTotal, xTotal + anchoTotal - 5 * MM - ancho(textoTotal, 14, true), baseTotal, 14, true, BLANCO);
+    const ley = aBytes(LEYENDA_TOTAL);
+    texto(ley, MARGEN + CONT_W - ancho(ley, 8, false), y + ALTO_TOTAL + 4.2 * MM, 8, false, GRIS_OSC);
+    y += ALTO_TOTAL + 6 * MM;
+
+    y += 8 * MM;
+
+    // ===========================================================
+    // OBSERVACIONES (solo si hay)
+    // ===========================================================
+    if (datos.observaciones) {
+      const lineas = cortar(datos.observaciones, CONT_W - 2 * padH, TAM, false);
+      if (y + 8.5 * MM + 2 * INTER + 2 * padV > BASE_Y) nuevaPagina();
+      titulo("OBSERVACIONES");
+      let i = 0;
+      while (i < lineas.length) {
+        const entran = Math.floor((BASE_Y - y - 2 * padV) / INTER);
+        if (entran < 1) { nuevaPagina(); continue; }
+        const trozo = lineas.slice(i, i + entran);
+        const alto = trozo.length * INTER + 2 * padV;
+        celda(MARGEN, y, CONT_W, alto, trozo,
+          { relleno: BLANCO, tam: TAM, negrita: false, color: TEXTO, alinear: "izq", pad: padH });
+        y += alto;
+        i += trozo.length;
+        if (i < lineas.length) nuevaPagina();    // si es muy largo, sigue en la hoja siguiente
+      }
+    }
+
+    // ===========================================================
+    // Marco de cada hoja + número de página
+    // ===========================================================
+    paginas.forEach((p, i) => {
+      ops = [];
+      rectRedondo(8 * MM, 8 * MM, PAG_W - 16 * MM, PAG_H - 16 * MM, 3 * MM, null, NARANJA, 1.2);
+      const marco = ops;
+      ops = [];
+      const pie = aBytes("Página " + (i + 1) + " de " + paginas.length);
+      texto(pie, (PAG_W - ancho(pie, 8, false)) / 2, PAG_H - 12 * MM, 8, false, GRIS);
+      const numero = ops;
+      p.unshift(...marco);     // el marco va primero (detrás de todo)
+      p.push(...numero);
+    });
+
+    // ===========================================================
+    // Armado del archivo PDF
+    // ===========================================================
+    const objs = [];
+    const kids = paginas.map((_, i) => `${6 + 2 * i} 0 R`).join(" ");
+    let tituloHex = "FEFF";
+    for (let i = 0; i < tituloDoc.length; i++) {
+      tituloHex += tituloDoc.charCodeAt(i).toString(16).padStart(4, "0");
+    }
+    objs[1] = "<< /Type /Catalog /Pages 2 0 R /Lang (es-AR) >>";
+    objs[2] = `<< /Type /Pages /Kids [${kids}] /Count ${paginas.length} >>`;
+    objs[3] = "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>";
+    objs[4] = "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>";
+    objs[5] = `<< /Title <${tituloHex}> /Producer (Buscador Neumaticos) >>`;
+    paginas.forEach((p, i) => {
+      const contenido = p.join("\n");
+      objs[6 + 2 * i] = `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${f(PAG_W)} ${f(PAG_H)}] ` +
+        `/Resources << /Font << /F1 3 0 R /F2 4 0 R >> >> /Contents ${7 + 2 * i} 0 R >>`;
+      objs[7 + 2 * i] = `<< /Length ${contenido.length} >>\nstream\n${contenido}\nendstream`;
+    });
+
+    let salida = "%PDF-1.4\n%âãÏÓ\n";
+    const offsets = [];
+    for (let n = 1; n < objs.length; n++) {
+      offsets[n] = salida.length;
+      salida += `${n} 0 obj\n${objs[n]}\nendobj\n`;
+    }
+    const xref = salida.length;
+    salida += `xref\n0 ${objs.length}\n0000000000 65535 f \n`;
+    for (let n = 1; n < objs.length; n++) {
+      salida += String(offsets[n]).padStart(10, "0") + " 00000 n \n";
+    }
+    salida += `trailer\n<< /Size ${objs.length} /Root 1 0 R /Info 5 0 R >>\nstartxref\n${xref}\n%%EOF`;
+
+    const bytes = new Uint8Array(salida.length);
+    for (let i = 0; i < salida.length; i++) bytes[i] = salida.charCodeAt(i) & 255;
+    return bytes;
+  }
+
+  return { crear };
+})();
+</script>
 
 <div id="exportar" style="
   position: absolute;
@@ -1184,6 +1908,74 @@ window.addEventListener("keydown", function (e) {
   pointer-events: none;
 ">
   ✅ Presupuesto copiado
+</div>
+
+
+<div
+  id="modalPedido"
+  class="modal"
+>
+  <div class="modal-contenido">
+
+    <h2>Vista previa del pedido</h2>
+
+    <div style="margin-bottom:10px; font-size:14px;">
+      Pedido Nº <strong id="numeroPedidoVista"></strong>
+      <span
+        id="cambiarNumeroPedido"
+        onclick="cambiarNumeroPedido()"
+        style="margin-left:10px; font-size:12px; color:#0066cc; cursor:pointer; font-weight:bold;"
+      >Cambiar</span>
+    </div>
+
+    <div
+      id="previewPedido"
+      style="
+        background:white;
+        padding:15px;
+        border:1px solid #ddd;
+        border-radius:10px;
+        margin-bottom:15px;
+        white-space:pre-wrap;
+      "
+    ></div>
+
+    <div style="margin-bottom:15px;">
+      <label>
+        Observaciones:
+      </label>
+
+      <textarea
+        id="observacionesPedido"
+        style="
+          width:100%;
+          height:80px;
+          margin-top:5px;
+          border-radius:10px;
+          padding:10px;
+        "
+      ></textarea>
+    </div>
+
+    <div style="text-align:right;">
+
+      <button
+        class="boton"
+        onclick="cerrarConfirmacionPedido()"
+      >
+        No
+      </button>
+
+      <button
+        class="boton"
+        onclick="generarPedidoPDF()"
+      >
+        Sí, Generar PDF
+      </button>
+
+    </div>
+
+  </div>
 </div>
 
 
