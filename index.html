@@ -748,9 +748,11 @@ div.innerHTML = `
   class="precio-unitario"
   value="${p.precioFinal}"
   onchange="updatePrecioFinal('${p.codigo}', this.value)"
+  inputmode="numeric"
   ondblclick="habilitarPrecio(this)"
+  onpointerdown="if (event.pointerType === 'touch') { this.dataset.tactil = '1'; this.removeAttribute('readonly'); }"
   onblur="bloquearPrecio(this)"
-  ${ES_TACTIL ? 'onfocus="this.select()"' : 'readonly'}
+  ${ES_TACTIL ? '' : 'readonly'}
 ></label>
 
   <label class="campo"><span class="lbl-m">Cant</span><input type="number" value="${p.cantidad}" onchange="updateCant('${p.codigo}', this.value)"></label>
@@ -844,7 +846,8 @@ function habilitarPrecio(input) {
 
 function bloquearPrecio(input) {
 
-  if (ES_TACTIL) return;
+  // en pantallas táctiles el precio queda editable (si se bloqueara, no aparecería el teclado)
+  if (ES_TACTIL || input.dataset.tactil) return;
 
   input.setAttribute("readonly", true);
 
